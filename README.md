@@ -130,18 +130,20 @@ The app ships with a `Dockerfile` for container-based deployment on [Render](htt
 
 Set these in your Render service **Environment** tab:
 
-| Variable                | Where      | Value                                       |
-| ----------------------- | ---------- | ------------------------------------------- |
-| `APP_KEY`               | Secret     | Output of `php artisan key:generate --show` |
-| `APP_URL`               | Variable   | `https://your-app.onrender.com`             |
-| `APP_ENV`               | Variable   | `production`                                |
-| `APP_DEBUG`             | Variable   | `false`                                     |
-| `AWS_ACCESS_KEY_ID`     | **Secret** | Your IAM access key                         |
-| `AWS_SECRET_ACCESS_KEY` | **Secret** | Your IAM secret key                         |
-| `AWS_DEFAULT_REGION`    | Variable   | `ap-southeast-1`                            |
-| `DYNAMODB_TABLE`        | Variable   | `lalamove_trips`                            |
+| Variable                | Where      | Value                                        |
+| ----------------------- | ---------- | -------------------------------------------- |
+| `APP_KEY`               | Secret     | Output of `php artisan key:generate --show`  |
+| `APP_URL`               | Variable   | `https://your-app.onrender.com` (**https**!) |
+| `APP_ENV`               | Variable   | `production` *(set in Dockerfile by default)*|
+| `APP_DEBUG`             | Variable   | `false`                                      |
+| `AWS_ACCESS_KEY_ID`     | **Secret** | Your IAM access key                          |
+| `AWS_SECRET_ACCESS_KEY` | **Secret** | Your IAM secret key                          |
+| `AWS_DEFAULT_REGION`    | Variable   | `ap-southeast-1`                             |
+| `DYNAMODB_TABLE`        | Variable   | `lalamove_trips`                             |
 
 > **Never commit real AWS credentials** to the repository. Use Render's secret environment variables or AWS IAM roles.
+
+> **`APP_URL` must use `https://`** — the app forces HTTPS for all generated URLs in production (`URL::forceScheme('https')` in `AppServiceProvider`). An `http://` value will cause Mixed Content errors and CSS/assets will fail to load.
 
 ### Render service settings
 
@@ -167,12 +169,21 @@ Or run it alongside the web process in a single service:
 php artisan schedule:work & php artisan serve --host=0.0.0.0 --port=${PORT:-10000}
 ```
 
+### Known deployment gotchas
+
+| Issue | Cause | Fix |
+|-------|-------|-----|
+| CSS / assets blocked (Mixed Content) | `APP_URL` starts with `http://` | Set `APP_URL=https://your-app.onrender.com` in Render env |
+| 500 on first boot | Missing SQLite file or unrun migrations | Handled automatically by `CMD` in Dockerfile |
+| Styles missing after redeploy | `public/hot` file present in image | Dockerfile removes it after `npm run build`; `.dockerignore` also excludes it |
+
 ### Build & run locally with Docker
 
 ```bash
 docker build -t lalamove-trip-recorder .
 docker run -p 8000:10000 \
   -e APP_KEY=your-app-key \
+  -e APP_URL=http://localhost:8000 \
   -e AWS_ACCESS_KEY_ID=your-key \
   -e AWS_SECRET_ACCESS_KEY=your-secret \
   -e AWS_DEFAULT_REGION=ap-southeast-1 \
